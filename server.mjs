@@ -74,12 +74,12 @@ if (demo) {
     for (let i = 0; i < size; i++) {
       const answers = Object.fromEntries(questions.map((q, j) => {
         const sample = (i * 7 + j * 3) % 13;
-        if (q.type === 'multi') return [[0], [0, 1], [1, 2], [2], [0, 4]][sample % 5];
-        if (q.type === 'text') return i % 4 === 0 ? (q.id === 'suggestion'
+        if (q.type === 'multi') return [q.id, [[0], [0, 1], [1, 2], [2], [0, 4]][sample % 5]];
+        if (q.type === 'text') return [q.id, i % 4 === 0 ? (q.id === 'suggestion'
           ? ['Avisar com antecedência sobre assembleias.', 'Enviar um resumo das negociações.', 'Oferecer horários alternativos.'][(i / 4) % 3]
-          : 'Manter a disponibilidade da equipe para esclarecer dúvidas.') : '';
-        if (q.type === 'scale') return Math.max(0, Math.min(4, Math.floor((sample + (phase === 'followup' ? 3 : 0)) / 3)));
-        return q.id === 'priority' ? [0, 1, 1, 2, 3, 4, 1][sample % 7] : sample % q.options.length;
+          : 'Manter a disponibilidade da equipe para esclarecer dúvidas.') : ''];
+        if (q.type === 'scale') return [q.id, Math.max(0, Math.min(4, Math.floor((sample + (phase === 'followup' ? 3 : 0)) / 3)))];
+        return [q.id, q.id === 'priority' ? [0, 1, 1, 2, 3, 4, 1][sample % 7] : sample % q.options.length];
       }));
       insert.run(phase, mac(pepper, `demo:${phase}:${i}`), new Date().toISOString(), VERSION, JSON.stringify(answers), JSON.stringify(i % 4 === 0 ? [i % 3] : []));
     }
