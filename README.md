@@ -27,6 +27,17 @@ Defina `FIRESTORE_PROJECT_ID` com o ID do projeto no Firebase. Para um banco nom
 
 [Configuração do SDK de servidor e das credenciais do Firestore](https://firebase.google.com/docs/firestore/quickstart-server)
 
+## Hospedagem gratuita no Render
+
+O `render.yaml` publica um único serviço Node.js do tipo Web Service no plano Free, usando o banco padrão do projeto `escuta-rajacoop`. No Render, use **New → Blueprint**, escolha `wx2064-raja/projeto` e confirme o plano **Free**. Mantenha o workspace gratuito e sem método de pagamento. O plano gratuito suspende o servidor após 15 minutos sem tráfego e o primeiro acesso pode demorar cerca de um minuto. Os dados persistem no Firestore.
+
+1. Vincule só o serviço `escuta-rajacoop` ao Google Cloud pela federação de identidade do Render. Configure o provedor OIDC e limite a permissão de acesso a esse serviço usando o identificador completo do sujeito. Use o papel `roles/datastore.user` no banco padrão. Em seguida, configure `GCP_WORKLOAD_IDENTITY_PROVIDER` e, se usar uma conta de serviço intermediária, `GCP_SERVICE_ACCOUNT_EMAIL`. O Render gera o arquivo de Application Default Credentials automaticamente.
+2. Confirme que `GET /api/config` retorna HTTP 200 e que `phase` começa como `closed`. O `healthCheckPath` do Blueprint verifica apenas o processo web, pois a configuração da identidade é concluída após criar o serviço.
+3. Na aba Environment, defina `PRIVACY_CONTACT` com o contato de privacidade da pesquisa. O Render gera `ADMIN_KEY` e `CRM_PEPPER` automaticamente. Acesse a chave do painel no ambiente restrito do serviço e preserve o segredo do CRM durante a coleta.
+4. Para evitar cobranças de API, mantenha a integração direta com IA desativada e use o relatório JSON consolidado quando precisar analisar dados fora do app.
+
+[Hospedagem gratuita no Render](https://render.com/docs/free) · [Autenticação do Render no Google Cloud](https://render.com/docs/oidc#gcp-setup)
+
 ## Análise e ação
 
 O questionário tem 25 perguntas em cinco blocos, com duas respostas abertas opcionais. As duas etapas usam o mesmo instrumento. O gráfico mostra frequências e percentuais por pergunta. Nos itens de seleção múltipla, as proporções podem somar mais de 100%. A taxa de resposta usa o número efetivo de convidados. Na comparação, as respostas de quem não soube avaliar ficam fora do denominador das avaliações favoráveis.

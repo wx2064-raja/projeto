@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: escuta-rajacoop
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24.x"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: FIRESTORE_PROJECT_ID
+        value: escuta-rajacoop
+      - key: PUBLIC_ORIGIN
+        fromService:
+          type: web
+          name: escuta-rajacoop
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: CRM_PEPPER
+        generateValue: true
