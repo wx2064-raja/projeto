@@ -21,12 +21,8 @@ p{line-height:1.55}
 .top{background:var(--paper);border-bottom:1px solid #dfe7dc}
 .top-inner{min-height:82px;display:flex;justify-content:space-between;align-items:center;gap:1rem}
 .brand{display:inline-flex;align-items:center;gap:12px;text-decoration:none}
-.brand strong{font-size:1.48rem;letter-spacing:-.065em;line-height:1;display:block}
-.brand small{display:block;color:var(--muted);font-size:.78rem;margin-top:4px}
-.brand-dot{color:#60850e}
-.brand-mark{display:grid;grid-template-columns:repeat(2,8px);grid-template-rows:repeat(2,8px);gap:3px;place-content:center;width:41px;height:41px;border-radius:13px;background:var(--ink);box-shadow:0 3px 0 #071d17}
-.brand-mark i{background:var(--lime);border-radius:70% 35%}
-.brand-mark i:nth-child(even){transform:rotate(90deg)}
+.brand-logo{display:block;flex:none;width:125px;height:auto;mix-blend-mode:multiply}
+.brand small{color:var(--muted);font-size:.86rem;font-weight:650}
 .team-link{display:inline-flex;gap:.45rem;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;text-decoration:none;padding:.55rem .85rem;font-size:.9rem;font-weight:650}
 .team-link:hover,.secondary:hover{background:#edf4e8}
 main.shell{min-height:calc(100vh - 155px);padding-block:30px 48px}
@@ -159,7 +155,7 @@ dialog .close{position:absolute;right:16px;top:10px;font-size:1.4rem;text-decora
 @media(max-width:560px){
  .top-inner{min-height:70px}
  .brand{gap:8px}
- .brand strong{font-size:1.23rem}
+ .brand-logo{width:94px}
  .brand small{font-size:.7rem}
  .team-link{font-size:.78rem;padding:.48rem .55rem}
  main.shell{padding-block:18px 30px}

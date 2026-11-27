@@ -62,6 +62,8 @@ test('fluxo completo de coleta, deduplicação, pesquisa e análise', async t =>
     return res;
   }
   for (const path of ['/', '/painel', '/app.js', '/survey.js', '/styles.css']) await request(path, 200);
+  const logo = await request('/logo-rajacoop.png', 200);
+  assert.equal(logo.headers.get('content-type'), 'image/png');
   assert.equal((await (await request('/api/config', 200)).json()).phase, 'closed');
   const identification = { crm: '0012345', phase: 'baseline', version: VERSION, voluntary: true };
   await request('/api/identify', 409, identification);

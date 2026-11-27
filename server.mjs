@@ -62,6 +62,7 @@ const allowlist = !demo && env.CRM_ALLOWLIST_PATH ? new Set(
 if (allowlist && !allowlist.size) throw Error('A lista de cooperados está vazia.');
 const staticFiles = new Map([
   ['/', ['index.html', 'text/html']], ['/painel', ['index.html', 'text/html']],
+  ['/logo-rajacoop.png', ['logo-rajacoop.png', 'image/png']],
   ['/app.js', ['app.js', 'text/javascript']], ['/survey.js', ['survey.js', 'text/javascript']],
   ['/styles.css', ['styles.css', 'text/css']]
 ].map(([url, [file, type]]) => [url, { data: readFileSync(new URL(`./public/${file}`, import.meta.url)), type }]));
@@ -371,7 +372,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     const file = staticFiles.get(url.pathname);
     if (!file || !['GET', 'HEAD'].includes(req.method)) return send(res, 404, { error: 'Página indisponível.' });
-    res.writeHead(200, { 'Content-Type': `${file.type}; charset=utf-8` });
+    res.writeHead(200, { 'Content-Type': file.type.startsWith('image/') ? file.type : `${file.type}; charset=utf-8` });
     res.end(req.method === 'HEAD' ? undefined : file.data);
   } catch (error) {
     if (!error.status) console.error(error.message);
