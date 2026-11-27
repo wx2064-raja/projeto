@@ -9,6 +9,8 @@ export function createFirestoreStore(projectId, databaseId) {
   const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   const namespace = db.collection('escuta_rajacoop').doc('v1');
   const settings = namespace.collection('configuration').doc('survey');
+  const roster = namespace.collection('configuration').doc('roster');
+  const memberRef = (revision, crm) => namespace.collection('rosters').doc(revision).collection('members').doc(crm);
   const responses = namespace.collection('responses');
 
   return {
@@ -18,11 +20,31 @@ export function createFirestoreStore(projectId, databaseId) {
     async saveSettings(payload) {
       await settings.set(payload);
     },
-    async submit(phase, fingerprint, version, answers) {
+    async participant(crm) {
+      const revision = (await roster.get()).data()?.revision;
+      if (!revision) return { required: false, profile: null };
+      const data = (await memberRef(revision, crm).get()).data();
+      return { required: true, profile: data ? { name: data.name, specialty: data.specialty } : null };
+    },
+    async saveRoster(revision, records) {
+      if ((await roster.get()).data()?.revision === revision) return;
+      for (let start = 0; start < records.length; start += 400) {
+        const batch = db.batch();
+        for (const [crm, profile] of records.slice(start, start + 400)) batch.set(memberRef(revision, crm), profile);
+        await batch.commit();
+      }
+      await roster.set({ revision, count: records.length });
+    },
+    async hasResponse(fingerprint) {
+      return (await responses.doc(fingerprint).get()).exists;
+    },
+    async submit(phase, fingerprint, version, answers, crm) {
       const ref = responses.doc(fingerprint);
       return db.runTransaction(async transaction => {
-        const [config, existing] = await transaction.getAll(settings, ref);
+        const [config, existing, activeRoster] = await transaction.getAll(settings, ref, roster);
         if (config.data()?.phase !== phase) return 'phase_changed';
+        const revision = activeRoster.data()?.revision;
+        if (revision && !(await transaction.get(memberRef(revision, crm))).exists) return 'not_eligible';
         if (existing.exists) return 'duplicate';
         transaction.create(ref, {
           phase, version, answers, id: randomUUID(), tags: [], receivedAt: new Date().toISOString()

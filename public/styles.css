@@ -88,6 +88,8 @@ form>.press{margin-top:12px}
 .access,.success{max-width:570px;margin-block:45px}
 .access h1,.success h1{font-size:clamp(2rem,5vw,3.3rem);margin-bottom:12px}
 .success .press,.success .secondary{margin-top:18px}
+.welcome .specialty{color:var(--forest);font-weight:700;margin-bottom:14px}
+.welcome h1{overflow-wrap:anywhere}
 .step-heading,.panel-heading,.form-actions,.panel-hero,.panel-tools,.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .step-heading .eyebrow{margin:0}
 .step-heading>span{color:var(--muted);font-size:.9rem}

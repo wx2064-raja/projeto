@@ -14,14 +14,25 @@ const answers = Object.fromEntries(questions.map(q => [q.id, q.type === 'text' ?
 test('fluxo completo de coleta, deduplicação, pesquisa e análise', async t => {
   const work = await mkdtemp(join(tmpdir(), 'escuta-raja-'));
   const allowlist = join(work, 'crm.txt');
+  const rosterPath = join(work, 'roster.json');
   await writeFile(allowlist, '12345\n12346\n12347\n12348\n12349\n');
+  const profile = { name: 'Alex Teste', specialty: 'Clínica Médica' };
+  const roster = ['12345', '12346', '12347', '12348', '12349'].map(crm => ({ crm: crm + '/MG', ...profile }));
+  await writeFile(rosterPath, JSON.stringify(roster));
   const useEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+  const firestoreProject = useEmulator ? `demo-raja-${randomUUID().slice(0, 8)}` : '';
+  if (useEmulator) {
+    const { createFirestoreStore } = await import('./firestore.mjs');
+    const { readRoster } = await import('./roster.mjs');
+    await createFirestoreStore(firestoreProject).saveRoster('test-roster', [...readRoster(rosterPath)]);
+  }
   const server = spawn(process.execPath, ['server.mjs'], {
     env: {
       ...process.env, PORT: '0', HOST: '127.0.0.1', PUBLIC_ORIGIN: '', DB_PATH: join(work, 'test.sqlite'),
       ADMIN_KEY: key, CRM_PEPPER: 'segredo-independente-apenas-para-teste', PRIVACY_CONTACT: 'equipe@example.invalid',
-      FIRESTORE_PROJECT_ID: useEmulator ? `demo-raja-${randomUUID().slice(0, 8)}` : '', FIRESTORE_DATABASE_ID: '',
-      CRM_ALLOWLIST_PATH: allowlist, OPENAI_API_KEY: '', OPENAI_MODEL: ''
+      FIRESTORE_PROJECT_ID: firestoreProject, FIRESTORE_DATABASE_ID: '',
+      CRM_ROSTER_PATH: useEmulator ? '' : rosterPath,
+      CRM_ALLOWLIST_PATH: useEmulator ? '' : allowlist, OPENAI_API_KEY: '', OPENAI_MODEL: ''
     },
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -52,6 +63,8 @@ test('fluxo completo de coleta, deduplicação, pesquisa e análise', async t =>
   }
   for (const path of ['/', '/painel', '/app.js', '/survey.js', '/styles.css']) await request(path, 200);
   assert.equal((await (await request('/api/config', 200)).json()).phase, 'closed');
+  const identification = { crm: '0012345', phase: 'baseline', version: VERSION, voluntary: true };
+  await request('/api/identify', 409, identification);
   await request('/api/admin/dashboard', 401);
   await request('/api/login', 403, { key }, { Origin: 'https://example.invalid' });
   await request('/api/login', 401, { key: 'incorreta' });
@@ -59,12 +72,18 @@ test('fluxo completo de coleta, deduplicação, pesquisa e análise', async t =>
   cookie = login.headers.get('set-cookie').split(';')[0];
   await request('/api/admin/export', 422);
   await request('/api/admin/settings', 200, { phase: 'baseline', baseline: 10, followup: 10 });
+  await request('/api/identify', 422, { ...identification, crm: '54321' });
+  await request('/api/identify', 422, { ...identification, crm: '12345/MG' });
+  await request('/api/identify', 422, { ...identification, voluntary: false });
+  const welcome = await (await request('/api/identify', 200, identification)).json();
+  assert.deepEqual(welcome, { participant: profile });
   const sample = { crm: '12345', phase: 'baseline', version: VERSION, voluntary: true, answers: { ...answers, suggestion: '<exemplo de resposta individual>' } };
   await request('/api/response', 422, { ...sample, crm: '00000' });
   await request('/api/response', 422, { ...sample, crm: '54321' });
   await request('/api/response', 422, { ...sample, voluntary: false });
   await request('/api/response', 422, { ...sample, answers: { ...answers, barriers: [0, 8] } });
   await request('/api/response', 201, sample);
+  await request('/api/identify', 409, identification);
   await request('/api/response', 409, { ...sample, crm: '0012345' });
   const concurrent = await Promise.all([1, 2].map(() => fetch(`${origin}/api/response`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin },
@@ -90,7 +109,7 @@ test('fluxo completo de coleta, deduplicação, pesquisa e análise', async t =>
   assert.equal(report.surveys.length, 1);
   assert.equal(report.surveys[0].themeCounts[0].count, 5);
   assert.equal(report.institutional[0].pct, 20);
-  assert.doesNotMatch(JSON.stringify(report), /12345|exemplo de resposta individual|fingerprint|Secretaria|Ata/);
+  assert.doesNotMatch(JSON.stringify(report), /12345|Alex Teste|exemplo de resposta individual|fingerprint|Secretaria|Ata/);
   await request('/api/admin/ai', 503, {});
   await request('/api/admin/logout', 200, {});
   cookie = '';

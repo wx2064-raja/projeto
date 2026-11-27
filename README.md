@@ -27,6 +27,12 @@ Defina `FIRESTORE_PROJECT_ID` com o ID do projeto no Firebase. Para um banco nom
 
 [Configuração do SDK de servidor e das credenciais do Firestore](https://firebase.google.com/docs/firestore/quickstart-server)
 
+### Cadastro de cooperados
+
+Prepare um arquivo JSON privado com uma lista de registros contendo `crm`, `name` e `specialty`. Com credenciais autorizadas para o Firestore, importe com `node import-roster.mjs ID_DO_PROJETO caminho-do-cadastro.json`. Para SQLite local, aponte `CRM_ROSTER_PATH` para o arquivo. Os identificadores do cadastro aceitam o sufixo `/MG` na importação. Na tela da pesquisa são digitados apenas os números.
+
+O servidor consulta o cadastro no início da etapa e usa o nome e a especialidade para a saudação. A confirmação de elegibilidade também é feita no envio. O cadastro fica separado das respostas e dos relatórios. Mantenha o arquivo de origem e o JSON em um local restrito e fora do GitHub.
+
 ## Hospedagem gratuita no Render
 
 O `render.yaml` publica um único serviço Node.js do tipo Web Service no plano Free, usando o banco padrão do projeto `escuta-rajacoop`. No Render, use **New → Blueprint**, escolha `wx2064-raja/projeto` e confirme o plano **Free**. Mantenha o workspace gratuito e sem método de pagamento. O plano gratuito suspende o servidor após 15 minutos sem tráfego e o primeiro acesso pode demorar cerca de um minuto. Os dados persistem no Firestore.

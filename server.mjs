@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual, randomBytes } from 'node:crypt
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { readRoster } from './roster.mjs';
 import { VERSION, questions, normalizeCrm, indicators, themes, validateAnswer } from './public/survey.js';
 
 const demo = process.argv.includes('--demo');
@@ -15,6 +16,7 @@ const publicOrigin = demo ? '' : env.PUBLIC_ORIGIN || '';
 const privacyContact = demo ? '' : (env.PRIVACY_CONTACT || '').trim();
 const model = demo ? '' : env.OPENAI_MODEL;
 const aiEnabled = Boolean(env.OPENAI_API_KEY && model);
+const localRoster = !demo && env.CRM_ROSTER_PATH ? readRoster(env.CRM_ROSTER_PATH) : null;
 const firestore = !demo && env.FIRESTORE_PROJECT_ID
   ? (await import('./firestore.mjs')).createFirestoreStore(env.FIRESTORE_PROJECT_ID, env.FIRESTORE_DATABASE_ID)
   : null;
@@ -64,6 +66,7 @@ const staticFiles = new Map([
   ['/styles.css', ['styles.css', 'text/css']]
 ].map(([url, [file, type]]) => [url, { data: readFileSync(new URL(`./public/${file}`, import.meta.url)), type }]));
 const insert = db?.prepare('INSERT OR IGNORE INTO responses (phase, fingerprint, received_at, version, answers, tags) VALUES (?, ?, ?, ?, ?, ?)');
+const findResponse = db?.prepare('SELECT 1 FROM responses WHERE phase=? AND fingerprint=?');
 const getSettings = () => firestore ? firestore.settings() : { ...db.prepare('SELECT phase, baseline, followup FROM settings WHERE id=1').get() };
 const readList = table => firestore ? firestore.list(table) : db.prepare(`SELECT id, payload FROM ${table} ORDER BY id DESC`).all().map(row => ({ ...JSON.parse(row.payload), id: row.id }));
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -205,6 +208,20 @@ const updateItem = async (table, id, payload) => {
   return id;
 };
 const remoteKey = req => req.socket.remoteAddress || 'local';
+const notEligible = () => fail(422, 'CRM não localizado no cadastro da pesquisa. Confira o número ou fale com a equipe.');
+const duplicateResponse = () => fail(409, 'Já existe uma resposta registrada para este CRM nesta etapa.');
+
+function requireCrm(raw) {
+  const crm = normalizeCrm(raw);
+  if (!crm) fail(422, 'Informe um número de CRM válido.');
+  if ((allowlist && !allowlist.has(crm)) || (localRoster && !localRoster.has(crm))) notEligible();
+  return crm;
+}
+
+function requireCurrentPhase(phase, body) {
+  if (!validPhase(phase)) fail(409, 'A coleta está encerrada no momento.');
+  if (body.phase !== phase || body.version !== VERSION) fail(409, 'A pesquisa mudou. Recarregue a página antes de responder.');
+}
 
 async function api(req, res, url) {
   const route = url.pathname;
@@ -213,15 +230,28 @@ async function api(req, res, url) {
   if (route === '/api/config' && method === 'GET') return send(res, 200, {
     demo, phase: (await getSettings()).phase, privacyContact, version: VERSION
   });
+  if (route === '/api/identify' && method === 'POST') {
+    throttle(`identify:${remoteKey(req)}`, 180, 60_000);
+    const body = await readJson(req);
+    const { phase } = await getSettings();
+    requireCurrentPhase(phase, body);
+    const crm = requireCrm(body.crm);
+    if (body.voluntary !== true) fail(422, 'Confirme sua participação voluntária.');
+    const key = fingerprint(phase, crm);
+    const [registration, answered] = firestore
+      ? await Promise.all([firestore.participant(crm), firestore.hasResponse(key)])
+      : [{ required: Boolean(localRoster), profile: localRoster?.get(crm) }, findResponse.get(phase, key)];
+    if (registration.required && !registration.profile) notEligible();
+    if (answered) duplicateResponse();
+    const participant = demo ? { name: 'Alex Ribeiro', specialty: 'Clínica Médica' } : registration.profile || null;
+    return send(res, 200, { participant });
+  }
   if (route === '/api/response' && method === 'POST') {
     throttle(`response:${remoteKey(req)}`, 1200, 10 * 60_000);
     const body = await readJson(req);
     const settings = await getSettings();
-    if (!validPhase(settings.phase)) fail(409, 'A coleta está encerrada no momento.');
-    if (body.phase !== settings.phase || body.version !== VERSION) fail(409, 'A pesquisa mudou. Recarregue a página antes de responder.');
-    const crm = normalizeCrm(body.crm);
-    if (!crm) fail(422, 'Informe um número de CRM válido.');
-    if (allowlist && !allowlist.has(crm)) fail(422, 'CRM não habilitado para esta pesquisa. Verifique o número.');
+    requireCurrentPhase(settings.phase, body);
+    const crm = requireCrm(body.crm);
     if (body.voluntary !== true) fail(422, 'Confirme sua participação voluntária.');
     const answers = {};
     for (const q of questions) {
@@ -231,10 +261,11 @@ async function api(req, res, url) {
     }
     const key = fingerprint(settings.phase, crm);
     const result = firestore
-      ? await firestore.submit(settings.phase, key, VERSION, answers)
+      ? await firestore.submit(settings.phase, key, VERSION, answers, crm)
       : insert.run(settings.phase, key, new Date().toISOString(), VERSION, JSON.stringify(answers), '[]').changes ? 'saved' : 'duplicate';
     if (result === 'phase_changed') fail(409, 'A pesquisa mudou. Recarregue a página antes de responder.');
-    if (result === 'duplicate') fail(409, 'Já existe uma resposta registrada para este CRM nesta etapa.');
+    if (result === 'not_eligible') notEligible();
+    if (result === 'duplicate') duplicateResponse();
     return send(res, 201, { saved: true });
   }
   if (route === '/api/login' && method === 'POST') {

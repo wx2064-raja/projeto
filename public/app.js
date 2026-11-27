@@ -51,6 +51,7 @@ const heroArt = `<div class="hero-art" aria-hidden="true"><div class="orbit orbi
 let config;
 let step = 0;
 let crm = '';
+let participant = null;
 const answers = {};
 let saved = false;
 
@@ -67,12 +68,12 @@ function landing() {
       <section class="card identity">
         <div class="tile" aria-hidden="true">●<i></i></div>
         <h2>${active ? 'Vamos começar?' : 'Coleta encerrada'}</h2>
-        <p class="muted">${active ? 'Informe seu CRM para participar da pesquisa.' : 'A pesquisa está fechada para novos envios neste momento.'}</p>
+        <p class="muted">${active ? 'Informe apenas o número do seu CRM, sem /MG.' : 'A pesquisa está fechada para novos envios neste momento.'}</p>
         ${active ? `<form id="identity">
           <label for="crm">Número do CRM</label>
           <input id="crm" name="crm" value="${escaped(crm)}" type="text" inputmode="numeric" pattern="[0-9]{1,10}" maxlength="10" autocomplete="off" placeholder="Apenas números" required>
           <label class="check"><input type="checkbox" name="voluntary" ${crm ? 'checked' : ''} required><span>Li as informações sobre a pesquisa e desejo participar voluntariamente.</span></label>
-          ${alert}${press('Começar pesquisa')}
+          ${alert}${press('Entrar na pesquisa')}
         </form>` : ''}
       </section>
       <aside class="about"><h2>Como funciona</h2>
@@ -83,13 +84,35 @@ function landing() {
       </aside>
     </div>`;
   document.querySelector('#about-privacy').onclick = () => dialog.showModal();
-  if (active) wireForm('identity', data => {
-    crm = normalizeCrm(data.crm);
-    if (!crm) throw Error('Digite um número de CRM válido.');
-    step = 1;
-    survey();
+  if (active) wireForm('identity', async data => {
+    const identifiedCrm = normalizeCrm(data.crm);
+    if (!identifiedCrm) throw Error('Digite um número de CRM válido.');
+    const result = await api('identify', { crm: identifiedCrm, phase: config.phase, version: config.version, voluntary: true });
+    crm = identifiedCrm;
+    participant = result.participant;
+    if (participant) welcome();
+    else { step = 1; survey(); }
     gotoHeading();
   });
+}
+
+function welcome() {
+  app.innerHTML = `<section class="card success welcome">
+    <div class="tile" aria-hidden="true">✓</div>
+    <h1>Bem-vindo, Dr. ${escaped(participant.name)}!</h1>
+    <p class="specialty">${escaped(participant.specialty)}</p>
+    <p>Obrigado por participar da nossa pesquisa.</p>
+    <div class="toolbar"><button id="start-questions" class="press" type="button">Começar questionário</button>
+    <button id="change-crm" class="secondary" type="button">Trocar CRM</button></div>
+  </section>`;
+  document.querySelector('#start-questions').onclick = () => { step = 1; survey(); gotoHeading(); };
+  document.querySelector('#change-crm').onclick = () => {
+    crm = '';
+    participant = null;
+    Object.keys(answers).forEach(key => delete answers[key]);
+    landing();
+    gotoHeading();
+  };
 }
 
 function renderQuestion(q, index) {
@@ -129,7 +152,13 @@ function survey() {
       ${alert}<div class="form-actions"><button class="secondary" type="button" id="back">Voltar</button>${press(step === sections.length ? 'Enviar respostas' : 'Continuar')}</div>
     </form></div>`;
   const form = document.querySelector('#survey-form');
-  document.querySelector('#back').onclick = () => { remember(form, section); --step; survey(); gotoHeading(); };
+  document.querySelector('#back').onclick = () => {
+    remember(form, section);
+    --step;
+    if (!step && participant) welcome();
+    else survey();
+    gotoHeading();
+  };
   for (const q of section.questions.filter(q => q.type === 'multi')) {
     const group = Array.from(form.elements[q.id]);
     for (const box of group) box.addEventListener('change', () => {
@@ -149,6 +178,7 @@ function survey() {
       await api('response', { crm, phase: config.phase, version: config.version, voluntary: true, answers });
       saved = true;
       crm = '';
+      participant = null;
       Object.keys(answers).forEach(key => delete answers[key]);
     } else ++step;
     survey();
